@@ -1,17 +1,62 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Webakus.Upgrader Kaldırma Sihirbazı (Linux / macOS)
-# Webakus servislerini (API, UI, AdminUI, isteğe bağlı PostgreSQL verileri) ve
-# isteğe bağlı olarak Webakus.Upgrader ile kurulum klasörünü sistemden kaldırır.
+# Kaldırma işlemine geçmeden önce Webakus.Api (/api/Auth/admin-giris) üzerinden
+# SuperAdmin kimlik doğrulaması yapar; doğrulama ve onay sonrası servisleri kaldırır.
 # ==============================================================================
 
 set -euo pipefail
+
+WEBAKUS_API_URL="${WEBAKUS_API_URL:-http://127.0.0.1:5005}"
+FORCE_OFFLINE=0
+if [[ "${1:-}" == "--force-offline" ]]; then
+  FORCE_OFFLINE=1
+fi
 
 echo "============================================================"
 echo "  Webakus.Upgrader - Sistem Kaldırma Sihirbazı (Linux/macOS)"
 echo "============================================================"
 echo ""
 
+# 1. SuperAdmin Kimlik Doğrulaması
+if [[ "${FORCE_OFFLINE}" -eq 0 ]]; then
+  echo "[GÜVENLİK] Kaldırma işlemine devam etmek için Admin girişi gereklidir."
+  read -rp "Admin E-posta: " ADMIN_EMAIL
+  read -rsp "Admin Şifre: " ADMIN_PASSWORD
+  echo ""
+
+  if [[ -z "${ADMIN_EMAIL}" || -z "${ADMIN_PASSWORD}" ]]; then
+    echo "[HATA] E-posta ve şifre boş bırakılamaz. İşlem iptal edildi." >&2
+    exit 1
+  fi
+
+  echo "[ADIM] Yönetici kimliği doğrulanıyor (${WEBAKUS_API_URL}/api/Auth/admin-giris)..."
+  JSON_PAYLOAD="$(printf '{"email":"%s","sifre":"%s"}' \
+    "$(printf '%s' "${ADMIN_EMAIL}" | sed 's/\\/\\\\/g; s/"/\\"/g')" \
+    "$(printf '%s' "${ADMIN_PASSWORD}" | sed 's/\\/\\\\/g; s/"/\\"/g')")"
+
+  HTTP_STATUS="$(curl -sS -o /tmp/webakus_uninstall_auth.json -w '%{http_code}' \
+    -X POST "${WEBAKUS_API_URL}/api/Auth/admin-giris" \
+    -H "Content-Type: application/json" \
+    -d "${JSON_PAYLOAD}" || echo "000")"
+
+  rm -f /tmp/webakus_uninstall_auth.json
+
+  if [[ "${HTTP_STATUS}" == "000" ]]; then
+    echo "[HATA] Webakus.Api (${WEBAKUS_API_URL}) erişilemiyor. API kapalıysa '--force-offline' ile çalıştırabilirsiniz." >&2
+    exit 1
+  fi
+
+  if [[ "${HTTP_STATUS}" != "200" ]]; then
+    echo "[HATA] Admin kimlik doğrulaması başarısız oldu (HTTP ${HTTP_STATUS}). Kaldırma işlemi iptal edildi." >&2
+    exit 1
+  fi
+
+  echo "[OK] Yönetici kimliği doğrulandı."
+  echo ""
+fi
+
+# 2. Onay Soruları
 read -rp "Webakus servislerini kaldırmak istediğinize emin misiniz? [e/H]: " CONFIRM_UNINSTALL
 if [[ ! "${CONFIRM_UNINSTALL}" =~ ^[eEyY]$ ]]; then
   echo "İşlem iptal edildi."
@@ -28,7 +73,7 @@ read -rp "Webakus.Upgrader konteyneri ve kurulum klasörü de tamamen kaldırıl
 
 echo ""
 
-# 1. Webakus.Upgrader çalışıyorsa onun üzerinden temiz uninstall çalıştır; eski sürümse doğrudan temizle
+# 3. Webakus.Upgrader çalışıyorsa onun üzerinden temiz uninstall çalıştır; eski sürümse doğrudan temizle
 UNINSTALL_OK=0
 if docker ps --format '{{.Names}}' | grep -qx 'webakus_upgrader'; then
   echo "[ADIM] Webakus.Upgrader üzerinden Webakus servisleri kaldırılıyor..."
@@ -48,7 +93,7 @@ if [[ "${UNINSTALL_OK}" -eq 0 ]]; then
   fi
 fi
 
-# 2. İstenirse Upgrader konteynerini, ağını ve kurulum klasörünü de kaldır
+# 4. İstenirse Upgrader konteynerini, ağını ve kurulum klasörünü de kaldır
 if [[ "${REMOVE_UPGRADER_ANS}" =~ ^[eEyY]$ ]]; then
   echo "[ADIM] Webakus.Upgrader konteyneri ve ağ kaynakları kaldırılıyor..."
   docker rm -f webakus_upgrader 2>/dev/null || true
