@@ -28,16 +28,19 @@ read -rp "Webakus.Upgrader konteyneri ve kurulum klasörü de tamamen kaldırıl
 
 echo ""
 
-# 1. Webakus.Upgrader çalışıyorsa onun üzerinden temiz uninstall çalıştır
+# 1. Webakus.Upgrader çalışıyorsa onun üzerinden temiz uninstall çalıştır; eski sürümse doğrudan temizle
+UNINSTALL_OK=0
 if docker ps --format '{{.Names}}' | grep -qx 'webakus_upgrader'; then
   echo "[ADIM] Webakus.Upgrader üzerinden Webakus servisleri kaldırılıyor..."
   if [[ -n "${PURGE_FLAG}" ]]; then
-    docker exec webakus_upgrader node dist/interfaces/cli/index.js uninstall --purge-data --remove-files || true
+    docker exec webakus_upgrader node dist/interfaces/cli/index.js uninstall --purge-data --remove-files && UNINSTALL_OK=1 || true
   else
-    docker exec webakus_upgrader node dist/interfaces/cli/index.js uninstall --remove-files || true
+    docker exec webakus_upgrader node dist/interfaces/cli/index.js uninstall --remove-files && UNINSTALL_OK=1 || true
   fi
-else
-  echo "[BİLGİ] webakus_upgrader çalışmıyor; Webakus konteynerleri doğrudan temizleniyor..."
+fi
+
+if [[ "${UNINSTALL_OK}" -eq 0 ]]; then
+  echo "[BİLGİ] Webakus konteynerleri doğrudan Docker üzerinden temizleniyor..."
   docker rm -f webakus_api webakus_ui webakus_adminui 2>/dev/null || true
   if [[ -n "${PURGE_FLAG}" ]]; then
     docker rm -f postgres_webakus 2>/dev/null || true
