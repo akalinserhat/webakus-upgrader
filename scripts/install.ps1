@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Webakus.Upgrader Tek Dosya Kurulum Sihirbazı (Windows PowerShell)
 .DESCRIPTION
@@ -65,13 +65,25 @@ if ([string]::IsNullOrWhiteSpace($PostgresDb)) { $PostgresDb = "webakus" }
 $PostgresUser = Read-Host "PostgreSQL Kullanıcı Adı [webakus]"
 if ([string]::IsNullOrWhiteSpace($PostgresUser)) { $PostgresUser = "webakus" }
 
-$PostgresPasswordSecure = Read-Host "PostgreSQL Parolası" -AsSecureString
-$PostgresPassword = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
-    [Runtime.InteropServices.Marshal]::SecureStringToBSTR($PostgresPasswordSecure)
-)
-if ([string]::IsNullOrWhiteSpace($PostgresPassword)) {
-    Write-Error "PostgreSQL parolası boş bırakılamaz."
-    exit 1
+while ($true) {
+    $PostgresPasswordSecure = Read-Host "Yeni PostgreSQL parolası belirleyin" -AsSecureString
+    $PostgresPassword = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
+        [Runtime.InteropServices.Marshal]::SecureStringToBSTR($PostgresPasswordSecure)
+    )
+    if ([string]::IsNullOrWhiteSpace($PostgresPassword)) {
+        Write-Host "[UYARI] PostgreSQL parolası boş bırakılamaz. Lütfen tekrar deneyin." -ForegroundColor Yellow
+        continue
+    }
+
+    $PostgresPasswordConfirmSecure = Read-Host "Yeni PostgreSQL parolasını tekrar girin (doğrulama)" -AsSecureString
+    $PostgresPasswordConfirm = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
+        [Runtime.InteropServices.Marshal]::SecureStringToBSTR($PostgresPasswordConfirmSecure)
+    )
+    if ($PostgresPassword -ne $PostgresPasswordConfirm) {
+        Write-Host "[UYARI] Girilen parolalar eşleşmiyor. Lütfen tekrar deneyin." -ForegroundColor Yellow
+        continue
+    }
+    break
 }
 
 $Bytes = New-Object byte[] 32

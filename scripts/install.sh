@@ -61,12 +61,21 @@ POSTGRES_DB="${POSTGRES_DB:-webakus}"
 read -rp "PostgreSQL Kullanıcı Adı [webakus]: " POSTGRES_USER
 POSTGRES_USER="${POSTGRES_USER:-webakus}"
 
-read -rsp "PostgreSQL Parolası: " POSTGRES_PASSWORD
-echo ""
-if [[ -z "${POSTGRES_PASSWORD}" ]]; then
-  echo "[HATA] PostgreSQL parolası boş bırakılamaz." >&2
-  exit 1
-fi
+while true; do
+  read -rsp "Yeni PostgreSQL parolası belirleyin: " POSTGRES_PASSWORD
+  echo ""
+  if [[ -z "${POSTGRES_PASSWORD}" ]]; then
+    echo "[UYARI] PostgreSQL parolası boş bırakılamaz. Lütfen tekrar deneyin."
+    continue
+  fi
+  read -rsp "Yeni PostgreSQL parolasını tekrar girin (doğrulama): " POSTGRES_PASSWORD_CONFIRM
+  echo ""
+  if [[ "${POSTGRES_PASSWORD}" != "${POSTGRES_PASSWORD_CONFIRM}" ]]; then
+    echo "[UYARI] Girilen parolalar eşleşmiyor. Lütfen tekrar deneyin."
+    continue
+  fi
+  break
+done
 
 # 3. Kriptografik olarak güvenli UPDATER_SECRET üret
 if command -v openssl >/dev/null 2>&1; then
