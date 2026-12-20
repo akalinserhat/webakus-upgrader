@@ -1,0 +1,32 @@
+[
+  {
+    "id": "webakus-ui",
+    "name": "Webakus UI (+ Mobil)",
+    "repo": "akalinserhat/webakus",
+    "directory": "webakus",
+    "versionFile": "Webakus.UI/version.json",
+    "releaseTagPrefix": "ui-v",
+    "composeFile": "docker-compose.yml",
+    "requiresDbBackup": false
+  },
+  {
+    "id": "webakus-adminui",
+    "name": "Webakus AdminUI",
+    "repo": "akalinserhat/webakus",
+    "directory": "webakus",
+    "versionFile": "Webakus.AdminUI/version.json",
+    "releaseTagPrefix": "adminui-v",
+    "composeFile": "docker-compose.yml",
+    "requiresDbBackup": false
+  },
+  {
+    "id": "webakus-api",
+    "name": "Webakus API",
+    "repo": "akalinserhat/webakus",
+    "directory": "webakus",
+    "versionFile": "Webakus.Api/version.json",
+    "releaseTagPrefix": "api-v",
+    "composeFile": "docker-compose.yml",
+    "requiresDbBackup": true
+  }
+]

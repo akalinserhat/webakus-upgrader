@@ -1,0 +1,28 @@
+services:
+  webakus-upgrader:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: webakus_upgrader
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "${PORT:-4090}:4090"
+    # Linux sistemlerde host docker.sock grup erişimi için DOCKER_GID (.env üzerinden)
+    group_add:
+      - "${DOCKER_GID:-0}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - "${HOST_BASE_DOCKER_DIR:-./workspace}:${BASE_DOCKER_DIR:-/workspace}"
+      - upgrader_state:/app/data
+    networks:
+      - webakus_network
+
+volumes:
+  upgrader_state:
+
+networks:
+  webakus_network:
+    name: "${WEBAKUS_DOCKER_NETWORK:-webakus_network}"
+    driver: bridge
