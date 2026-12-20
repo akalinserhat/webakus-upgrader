@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Webakus.Upgrader Tek Dosya Kurulum Sihirbazı (Windows PowerShell)
 .DESCRIPTION

@@ -1,7 +1,8 @@
 /**
  * Hazır GHCR imajları için Webakus docker-compose.yml üreticisi (WebakusComposeGenerator.ts).
- * Sunucuda kaynak kod indirme veya derleme gerektirmeden Webakus.Api, Webakus.UI ve Webakus.AdminUI
- * konteynerlerini .env tabanlı sürüm etiketleriyle çalıştıran compose tanımını atomik olarak yazar.
+ * Sunucuda kaynak kod indirme veya derleme gerektirmeden postgres_webakus (PostgreSQL 16 + pgvector),
+ * Webakus.Api, Webakus.UI ve Webakus.AdminUI konteynerlerini .env tabanlı sürüm etiketleriyle
+ * çalıştıran compose tanımını atomik olarak yazar.
  */
 
 import fs from 'node:fs/promises';
@@ -11,6 +12,7 @@ export interface GenerateComposeOptions {
   targetDir: string;
   composeFileName: string;
   dockerNetwork: string;
+  includePostgres?: boolean;
 }
 
 export async function ensureWebakusImageComposeFile(
@@ -19,13 +21,54 @@ export async function ensureWebakusImageComposeFile(
   const composePath = path.join(path.resolve(options.targetDir), options.composeFileName);
   await fs.mkdir(path.dirname(composePath), { recursive: true });
 
+  const includePostgres = options.includePostgres !== false;
+
+  const postgresServiceBlock = includePostgres
+    ? `  postgres_webakus:
+    image: pgvector/pgvector:pg16
+    container_name: \${POSTGRES_CONTAINER_NAME:-postgres_webakus}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: \${POSTGRES_DB:-webakus}
+      POSTGRES_USER: \${POSTGRES_USER:-webakus}
+      POSTGRES_PASSWORD: \${POSTGRES_PASSWORD}
+    ports:
+      - "\${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_webakus_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \${POSTGRES_USER:-webakus} -d \${POSTGRES_DB:-webakus}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - webakus_network
+
+`
+    : '';
+
+  const apiDependsOnBlock = includePostgres
+    ? `    depends_on:
+      postgres_webakus:
+        condition: service_healthy
+`
+    : '';
+
+  const volumesBlock = includePostgres
+    ? `volumes:
+  postgres_webakus_data:
+
+`
+    : '';
+
   const content = `# Webakus.Upgrader tarafından otomatik oluşturulmuştur (Release / Image Modu)
 services:
-  webakus-api:
+${postgresServiceBlock}  webakus-api:
     image: ghcr.io/akalinserhat/webakus-api:\${API_VERSION:-1.0.0}
     container_name: webakus_api
     restart: unless-stopped
-    env_file:
+${apiDependsOnBlock}    env_file:
       - .env
     environment:
       ASPNETCORE_ENVIRONMENT: Production
@@ -57,7 +100,7 @@ services:
     networks:
       - webakus_network
 
-networks:
+${volumesBlock}networks:
   webakus_network:
     name: "\${WEBAKUS_DOCKER_NETWORK:-${options.dockerNetwork}}"
     external: true

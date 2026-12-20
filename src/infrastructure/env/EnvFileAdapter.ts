@@ -80,7 +80,7 @@ export class EnvFileAdapter implements IEnvFileService {
     const finalContent = `${newLines.join('\n').replace(/\n+$/, '')}\n`;
     const tempPath = `${resolvedPath}.tmp.${process.pid}.${Date.now()}`;
 
-    await fs.writeFile(tempPath, finalContent, { encoding: 'utf8', mode: 0o600 });
+    await fs.writeFile(tempPath, finalContent, { encoding: 'utf8', mode: 0o644 });
     await fs.rename(tempPath, resolvedPath);
   }
 
@@ -95,7 +95,7 @@ export class EnvFileAdapter implements IEnvFileService {
       const resolvedPath = path.resolve(envFilePath);
       await fs.mkdir(path.dirname(resolvedPath), { recursive: true });
       const tempPath = `${resolvedPath}.tmp.${process.pid}.${Date.now()}`;
-      await fs.writeFile(tempPath, `${lines.join('\n')}\n`, { encoding: 'utf8', mode: 0o600 });
+      await fs.writeFile(tempPath, `${lines.join('\n')}\n`, { encoding: 'utf8', mode: 0o644 });
       await fs.rename(tempPath, resolvedPath);
     }
   }

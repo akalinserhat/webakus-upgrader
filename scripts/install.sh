@@ -92,7 +92,8 @@ printf '%s\n' "${GITHUB_TOKEN}" | docker login ghcr.io --username "${GHCR_USERNA
 
 # 5. Upgrader dizini, .env ve docker-compose.yml dosyalarını oluştur
 UPGRADER_DIR="${HOST_BASE_DOCKER_DIR}/upgrader"
-mkdir -p "${UPGRADER_DIR}"
+mkdir -p "${UPGRADER_DIR}" "${HOST_BASE_DOCKER_DIR}/webakus" "${HOST_BASE_DOCKER_DIR}/backups/postgres"
+chmod 777 "${HOST_BASE_DOCKER_DIR}/webakus" "${HOST_BASE_DOCKER_DIR}/backups/postgres"
 ENV_FILE="${UPGRADER_DIR}/.env"
 COMPOSE_FILE="${UPGRADER_DIR}/docker-compose.yml"
 

@@ -173,6 +173,7 @@ export class SetupUseCase {
             ADMINUI_VERSION: resolvedVersions.ADMINUI_VERSION ?? '1.0.0',
             API_VERSION: resolvedVersions.API_VERSION ?? '1.0.0',
             JWT_SECRET_KEY: jwtSecret,
+            POSTGRES_CONTAINER_NAME: input.postgres.host,
             POSTGRES_HOST: input.postgres.host,
             POSTGRES_PORT: String(input.postgres.port),
             POSTGRES_DB: input.postgres.database,
