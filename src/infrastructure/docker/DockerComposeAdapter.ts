@@ -110,6 +110,29 @@ export class DockerComposeAdapter implements IDockerService {
     });
   }
 
+  public async composeDown(
+    projectDir: string,
+    composeFile: string,
+    options?: { removeVolumes?: boolean; onLog?: (line: string) => void },
+  ): Promise<void> {
+    const composePath = path.join(projectDir, composeFile);
+    const args = ['compose', '-f', composePath, 'down', '--remove-orphans'];
+    if (options?.removeVolumes) {
+      args.push('-v');
+    }
+
+    options?.onLog?.(
+      options?.removeVolumes
+        ? `Docker Compose servisleri ve veri volume'ları kaldırılıyor (${composeFile})...`
+        : `Docker Compose servisleri durdurulup kaldırılıyor (${composeFile})...`,
+    );
+    await this.commandRunner.run('docker', args, {
+      cwd: projectDir,
+      onStdoutLine: options?.onLog,
+      onStderrLine: options?.onLog,
+    });
+  }
+
   public async waitForContainersHealthy(
     projectDir: string,
     composeFile: string,

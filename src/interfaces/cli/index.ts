@@ -11,10 +11,11 @@ function printUsage(): void {
 Webakus.Upgrader CLI
 
 Kullanım:
-  webakus-upgrader setup [--ref <branch|tag>]   İlk kurulumu gerçekleştirir
-  webakus-upgrader upgrade <tag>                Belirtilen SemVer sürüm etiketine yükseltir
-  webakus-upgrader status                       Güncel durum ve son iş özetini gösterir
-  webakus-upgrader health                       Docker Engine ve Compose sağlığını doğrular
+  webakus-upgrader setup [--ref <branch|tag>]           İlk kurulumu gerçekleştirir
+  webakus-upgrader upgrade <tag>                        Belirtilen SemVer sürüm etiketine yükseltir
+  webakus-upgrader uninstall [--purge-data] [--remove-files]  Webakus servislerini kaldırır
+  webakus-upgrader status                               Güncel durum ve son iş özetini gösterir
+  webakus-upgrader health                               Docker Engine ve Compose sağlığını doğrular
 `);
 }
 
@@ -105,6 +106,36 @@ async function main(): Promise<void> {
       } else {
         console.error(
           `\nYükseltme tamamlanamadı (durum: ${job.status}, jobId: ${job.jobId}): ${job.error ?? ''}`,
+        );
+        process.exit(1);
+      }
+      break;
+    }
+
+    case 'uninstall': {
+      const purgeData = rest.includes('--purge-data');
+      const removeFiles = rest.includes('--remove-files');
+
+      console.log(
+        `Webakus kaldırma işlemi başlatılıyor (veri silme: ${purgeData ? 'EVET' : 'HAYIR'}, dosya silme: ${removeFiles ? 'EVET' : 'HAYIR'})...`,
+      );
+
+      const job = await container.uninstallUseCase.execute({
+        webakusDir: container.config.webakusDir,
+        composeFileName: container.config.webakusComposeFile,
+        purgeData,
+        removeFiles,
+        onProgress: (line) => {
+          console.log(line);
+        },
+      });
+
+      if (job.status === 'SUCCEEDED') {
+        console.log(`\nKaldırma başarıyla tamamlandı (jobId: ${job.jobId}).`);
+        process.exit(0);
+      } else {
+        console.error(
+          `\nKaldırma başarısız oldu (jobId: ${job.jobId}): ${job.error ?? 'Bilinmeyen hata'}`,
         );
         process.exit(1);
       }

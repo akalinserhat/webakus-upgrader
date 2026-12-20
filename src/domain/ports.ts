@@ -64,6 +64,11 @@ export interface IDockerService {
     composeFile: string,
     options?: { build?: boolean; service?: string; onLog?: (line: string) => void },
   ): Promise<void>;
+  composeDown(
+    projectDir: string,
+    composeFile: string,
+    options?: { removeVolumes?: boolean; onLog?: (line: string) => void },
+  ): Promise<void>;
   waitForContainersHealthy(
     projectDir: string,
     composeFile: string,

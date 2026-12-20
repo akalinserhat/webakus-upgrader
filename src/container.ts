@@ -10,6 +10,7 @@ import { EnvUpdateStep } from './application/pipeline/steps/EnvUpdateStep.js';
 import { GitCheckoutStep } from './application/pipeline/steps/GitCheckoutStep.js';
 import { RollbackUseCase } from './application/usecases/RollbackUseCase.js';
 import { SetupUseCase } from './application/usecases/SetupUseCase.js';
+import { UninstallUseCase } from './application/usecases/UninstallUseCase.js';
 import { UpgradeUseCase } from './application/usecases/UpgradeUseCase.js';
 import { UpgraderLockManager } from './domain/lock.js';
 import type {
@@ -49,6 +50,7 @@ export interface AppContainer {
   rollbackUseCase: RollbackUseCase;
   upgradeUseCase: UpgradeUseCase;
   setupUseCase: SetupUseCase;
+  uninstallUseCase: UninstallUseCase;
 }
 
 export async function createContainer(options?: {
@@ -147,6 +149,13 @@ export async function createContainer(options?: {
     logger,
   );
 
+  const uninstallUseCase = new UninstallUseCase(
+    dockerService,
+    lockManager,
+    stateStore,
+    logger,
+  );
+
   return {
     config,
     logger,
@@ -162,5 +171,6 @@ export async function createContainer(options?: {
     rollbackUseCase,
     upgradeUseCase,
     setupUseCase,
+    uninstallUseCase,
   };
 }

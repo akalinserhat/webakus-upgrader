@@ -5,7 +5,7 @@
 
 export type UpgraderState = 'IDLE' | 'RUNNING' | 'FAILED' | 'ROLLED_BACK';
 
-export type JobType = 'SETUP' | 'UPGRADE' | 'ROLLBACK';
+export type JobType = 'SETUP' | 'UPGRADE' | 'ROLLBACK' | 'UNINSTALL';
 
 export type JobStatus = 'PENDING' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'ROLLED_BACK';
 

@@ -85,6 +85,7 @@ describe('UpgradeUseCase', () => {
       loginRegistry: vi.fn().mockResolvedValue(undefined),
       composePull: vi.fn().mockResolvedValue(undefined),
       composeUp: vi.fn().mockResolvedValue(undefined),
+      composeDown: vi.fn().mockResolvedValue(undefined),
       waitForContainersHealthy: vi.fn().mockResolvedValue(undefined),
       isContainerRunning: vi.fn().mockResolvedValue(true),
     };

@@ -49,7 +49,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Attach install.sh and install.ps1 to GitHub Release
+      - name: Attach install and uninstall scripts to GitHub Release
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -57,4 +57,6 @@ jobs:
           gh release upload "${{ github.event.release.tag_name }}" \
             scripts/install.sh \
             scripts/install.ps1 \
+            scripts/uninstall.sh \
+            scripts/uninstall.ps1 \
             --clobber
