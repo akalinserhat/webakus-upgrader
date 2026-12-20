@@ -39,6 +39,10 @@ export interface SetupInput {
     user: string;
     password: string;
   };
+  initialAdmin?: {
+    email: string;
+    password: string;
+  };
   healthcheckTimeoutMs: number;
   healthcheckIntervalMs: number;
   onProgress?: (line: string) => void;
@@ -179,8 +183,24 @@ export class SetupUseCase {
             POSTGRES_DB: input.postgres.database,
             POSTGRES_USER: input.postgres.user,
             POSTGRES_PASSWORD: input.postgres.password,
+            INITIAL_ADMIN_EMAIL: input.initialAdmin?.email ?? '',
+            INITIAL_ADMIN_PASSWORD: input.initialAdmin?.password ?? '',
             WEBAKUS_DOCKER_NETWORK: input.dockerNetwork ?? 'webakus_network',
           });
+          if (input.initialAdmin?.email) {
+            await this.envFileService.upsertValueAtomic(
+              envPath,
+              'INITIAL_ADMIN_EMAIL',
+              input.initialAdmin.email,
+            );
+          }
+          if (input.initialAdmin?.password) {
+            await this.envFileService.upsertValueAtomic(
+              envPath,
+              'INITIAL_ADMIN_PASSWORD',
+              input.initialAdmin.password,
+            );
+          }
           await this.envFileService.upsertValueAtomic(envPath, 'UI_VERSION', resolvedVersions.UI_VERSION ?? '1.0.0');
           await this.envFileService.upsertValueAtomic(envPath, 'ADMINUI_VERSION', resolvedVersions.ADMINUI_VERSION ?? '1.0.0');
           await this.envFileService.upsertValueAtomic(envPath, 'API_VERSION', resolvedVersions.API_VERSION ?? '1.0.0');

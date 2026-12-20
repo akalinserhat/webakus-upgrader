@@ -49,6 +49,9 @@ const envSchema = z.object({
   POSTGRES_USER: z.string().min(1).default('webakus'),
   POSTGRES_PASSWORD: z.string().min(1).default('postgres'),
 
+  INITIAL_ADMIN_EMAIL: z.string().optional().default(''),
+  INITIAL_ADMIN_PASSWORD: z.string().optional().default(''),
+
   COMMAND_TIMEOUT_MS: z.coerce.number().int().positive().default(600_000),
   HEALTHCHECK_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
   HEALTHCHECK_INTERVAL_MS: z.coerce.number().int().positive().default(5_000),
@@ -82,6 +85,10 @@ export interface AppConfig {
     port: number;
     database: string;
     user: string;
+    password: string;
+  };
+  initialAdmin: {
+    email: string;
     password: string;
   };
   commandTimeoutMs: number;
@@ -139,6 +146,10 @@ export function loadConfig(envSource: NodeJS.ProcessEnv = process.env): AppConfi
       database: data.POSTGRES_DB,
       user: data.POSTGRES_USER,
       password: data.POSTGRES_PASSWORD,
+    },
+    initialAdmin: {
+      email: data.INITIAL_ADMIN_EMAIL,
+      password: data.INITIAL_ADMIN_PASSWORD,
     },
     commandTimeoutMs: data.COMMAND_TIMEOUT_MS,
     healthcheckTimeoutMs: data.HEALTHCHECK_TIMEOUT_MS,

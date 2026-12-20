@@ -77,6 +77,32 @@ while true; do
   break
 done
 
+echo ""
+while true; do
+  read -rp "İlk Admin Kullanıcı E-posta Adresi: " INITIAL_ADMIN_EMAIL
+  if [[ -z "${INITIAL_ADMIN_EMAIL}" || "${INITIAL_ADMIN_EMAIL}" != *@* ]]; then
+    echo "[UYARI] Geçerli bir e-posta adresi girmelisiniz. Lütfen tekrar deneyin."
+    continue
+  fi
+  break
+done
+
+while true; do
+  read -rsp "İlk Admin Kullanıcı Şifresi belirleyin: " INITIAL_ADMIN_PASSWORD
+  echo ""
+  if [[ -z "${INITIAL_ADMIN_PASSWORD}" ]]; then
+    echo "[UYARI] Admin şifresi boş bırakılamaz. Lütfen tekrar deneyin."
+    continue
+  fi
+  read -rsp "İlk Admin Kullanıcı Şifresini tekrar girin (doğrulama): " INITIAL_ADMIN_PASSWORD_CONFIRM
+  echo ""
+  if [[ "${INITIAL_ADMIN_PASSWORD}" != "${INITIAL_ADMIN_PASSWORD_CONFIRM}" ]]; then
+    echo "[UYARI] Girilen admin şifreleri eşleşmiyor. Lütfen tekrar deneyin."
+    continue
+  fi
+  break
+done
+
 # 3. Kriptografik olarak güvenli UPDATER_SECRET üret
 if command -v openssl >/dev/null 2>&1; then
   UPDATER_SECRET="$(openssl rand -hex 32)"
@@ -137,6 +163,9 @@ POSTGRES_PORT=5432
 POSTGRES_DB=${POSTGRES_DB}
 POSTGRES_USER=${POSTGRES_USER}
 POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+
+INITIAL_ADMIN_EMAIL=${INITIAL_ADMIN_EMAIL}
+INITIAL_ADMIN_PASSWORD=${INITIAL_ADMIN_PASSWORD}
 
 COMMAND_TIMEOUT_MS=600000
 HEALTHCHECK_TIMEOUT_MS=120000

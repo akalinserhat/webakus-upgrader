@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Webakus.Upgrader Kaldırma Sihirbazı (Windows PowerShell)
 .DESCRIPTION

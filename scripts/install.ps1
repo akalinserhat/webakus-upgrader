@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Webakus.Upgrader Tek Dosya Kurulum Sihirbazı (Windows PowerShell)
 .DESCRIPTION
@@ -86,6 +86,37 @@ while ($true) {
     break
 }
 
+Write-Host ""
+while ($true) {
+    $InitialAdminEmail = Read-Host "İlk Admin Kullanıcı E-posta Adresi"
+    if ([string]::IsNullOrWhiteSpace($InitialAdminEmail) -or -not $InitialAdminEmail.Contains("@")) {
+        Write-Host "[UYARI] Geçerli bir e-posta adresi girmelisiniz. Lütfen tekrar deneyin." -ForegroundColor Yellow
+        continue
+    }
+    break
+}
+
+while ($true) {
+    $InitialAdminPasswordSecure = Read-Host "İlk Admin Kullanıcı Şifresi belirleyin" -AsSecureString
+    $InitialAdminPassword = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
+        [Runtime.InteropServices.Marshal]::SecureStringToBSTR($InitialAdminPasswordSecure)
+    )
+    if ([string]::IsNullOrWhiteSpace($InitialAdminPassword)) {
+        Write-Host "[UYARI] Admin şifresi boş bırakılamaz. Lütfen tekrar deneyin." -ForegroundColor Yellow
+        continue
+    }
+
+    $InitialAdminPasswordConfirmSecure = Read-Host "İlk Admin Kullanıcı Şifresini tekrar girin (doğrulama)" -AsSecureString
+    $InitialAdminPasswordConfirm = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
+        [Runtime.InteropServices.Marshal]::SecureStringToBSTR($InitialAdminPasswordConfirmSecure)
+    )
+    if ($InitialAdminPassword -ne $InitialAdminPasswordConfirm) {
+        Write-Host "[UYARI] Girilen admin şifreleri eşleşmiyor. Lütfen tekrar deneyin." -ForegroundColor Yellow
+        continue
+    }
+    break
+}
+
 $Bytes = New-Object byte[] 32
 [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($Bytes)
 $UpdaterSecret = ([System.BitConverter]::ToString($Bytes) -replace "-", "").ToLowerInvariant()
@@ -130,6 +161,9 @@ POSTGRES_PORT=5432
 POSTGRES_DB=$PostgresDb
 POSTGRES_USER=$PostgresUser
 POSTGRES_PASSWORD=$PostgresPassword
+
+INITIAL_ADMIN_EMAIL=$InitialAdminEmail
+INITIAL_ADMIN_PASSWORD=$InitialAdminPassword
 
 COMMAND_TIMEOUT_MS=600000
 HEALTHCHECK_TIMEOUT_MS=120000

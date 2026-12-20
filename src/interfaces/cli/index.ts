@@ -73,6 +73,7 @@ async function main(): Promise<void> {
           user: container.config.postgres.user,
           password: container.config.postgres.password,
         },
+        initialAdmin: container.config.initialAdmin,
         healthcheckTimeoutMs: container.config.healthcheckTimeoutMs,
         healthcheckIntervalMs: container.config.healthcheckIntervalMs,
         onProgress: (line) => {
