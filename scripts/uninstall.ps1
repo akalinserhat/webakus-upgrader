@@ -96,12 +96,19 @@ if ($RemoveUpgrader) {
     docker volume rm upgrader_upgrader_state 2>$null | Out-Null
 
     $DefaultDir = Join-Path $HOME "webakus-install"
-    $TargetDir = Read-Host "Silinecek kurulum klasörü [$DefaultDir]"
-    if ([string]::IsNullOrWhiteSpace($TargetDir)) { $TargetDir = $DefaultDir }
-    if ((Test-Path $TargetDir) -and ($TargetDir -ne $HOME)) {
-        Set-Location $HOME
-        Remove-Item -Recurse -Force $TargetDir
-        Write-Host "[OK] Klasör silindi: $TargetDir" -ForegroundColor Green
+    $RemoveDirAns = Read-Host "Kurulum klasörü silinsin mi? ($DefaultDir) [e/H]"
+    if ($RemoveDirAns -match "^[eEyY]$") {
+        $TargetDir = $DefaultDir
+        if (-not (Test-Path $TargetDir)) {
+            $TargetDir = Read-Host "Kurulum klasörü varsayılan yolda bulunamadı; silinecek klasör yolunu girin"
+        }
+        if (-not [string]::IsNullOrWhiteSpace($TargetDir) -and (Test-Path $TargetDir) -and ($TargetDir -ne $HOME)) {
+            Set-Location $HOME
+            Remove-Item -Recurse -Force $TargetDir
+            Write-Host "[OK] Kurulum klasörü silindi: $TargetDir" -ForegroundColor Green
+        } else {
+            Write-Host "[UYARI] Geçerli bir kurulum klasörü bulunamadı, klasör silinmedi." -ForegroundColor Yellow
+        }
     }
 }
 

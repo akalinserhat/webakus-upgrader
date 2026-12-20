@@ -101,12 +101,19 @@ if [[ "${REMOVE_UPGRADER_ANS}" =~ ^[eEyY]$ ]]; then
   docker volume rm upgrader_upgrader_state 2>/dev/null || true
 
   DEFAULT_INSTALL_DIR="${HOME}/webakus-install"
-  read -rp "Silinecek kurulum klasörü [${DEFAULT_INSTALL_DIR}] (boş bırakılırsa klasör korunur): " TARGET_DIR
-  TARGET_DIR="${TARGET_DIR:-${DEFAULT_INSTALL_DIR}}"
-  if [[ -n "${TARGET_DIR}" && -d "${TARGET_DIR}" && "${TARGET_DIR}" != "/" && "${TARGET_DIR}" != "${HOME}" ]]; then
-    cd "${HOME}"
-    sudo rm -rf "${TARGET_DIR}" 2>/dev/null || rm -rf "${TARGET_DIR}"
-    echo "[OK] Klasör silindi: ${TARGET_DIR}"
+  read -rp "Kurulum klasörü silinsin mi? (${DEFAULT_INSTALL_DIR}) [e/H]: " REMOVE_DIR_ANS
+  if [[ "${REMOVE_DIR_ANS}" =~ ^[eEyY]$ ]]; then
+    TARGET_DIR="${DEFAULT_INSTALL_DIR}"
+    if [[ ! -d "${TARGET_DIR}" ]]; then
+      read -rp "Kurulum klasörü varsayılan yolda bulunamadı; silinecek klasör yolunu girin: " TARGET_DIR
+    fi
+    if [[ -n "${TARGET_DIR}" && -d "${TARGET_DIR}" && "${TARGET_DIR}" != "/" && "${TARGET_DIR}" != "${HOME}" ]]; then
+      cd "${HOME}"
+      sudo rm -rf "${TARGET_DIR}" 2>/dev/null || rm -rf "${TARGET_DIR}"
+      echo "[OK] Kurulum klasörü silindi: ${TARGET_DIR}"
+    else
+      echo "[UYARI] Geçerli bir kurulum klasörü bulunamadı, klasör silinmedi."
+    fi
   fi
 fi
 
