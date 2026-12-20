@@ -8,6 +8,9 @@ import type { IDockerService } from '../../../domain/ports.js';
 import type { IUpgradeStep, UpgradeContext } from '../IUpgradeStep.js';
 
 export interface DockerDeployOptions {
+  deploymentMode?: 'image' | 'source';
+  githubToken?: string;
+  ghcrUsername?: string;
   healthcheckTimeoutMs: number;
   healthcheckIntervalMs: number;
   healthcheckUrl?: string;
@@ -22,10 +25,36 @@ export class DockerDeployStep implements IUpgradeStep {
   ) {}
 
   public async execute(context: UpgradeContext): Promise<void> {
-    await context.log('info', 'Webakus konteynerleri yeniden derleniyor ve başlatılıyor...');
+    const isImageMode = this.options.deploymentMode === 'image';
+
+    if (isImageMode) {
+      if (this.options.githubToken) {
+        await this.dockerService.loginRegistry(
+          'ghcr.io',
+          this.options.ghcrUsername ?? 'akalinserhat',
+          this.options.githubToken,
+          (line) => {
+            void context.log('info', line);
+          },
+        );
+      }
+
+      await this.dockerService.composePull(context.webakusDir, context.composeFile, {
+        onLog: (line) => {
+          void context.log('info', line);
+        },
+      });
+    }
+
+    await context.log(
+      'info',
+      isImageMode
+        ? 'Hazır release imajlarıyla Webakus konteynerleri başlatılıyor...'
+        : 'Webakus konteynerleri yeniden derleniyor ve başlatılıyor...',
+    );
 
     await this.dockerService.composeUp(context.webakusDir, context.composeFile, {
-      build: true,
+      build: !isImageMode,
       onLog: (line) => {
         void context.log('info', line);
       },

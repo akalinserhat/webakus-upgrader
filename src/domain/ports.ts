@@ -48,10 +48,21 @@ export interface IGitService {
 
 export interface IDockerService {
   checkHealth(): Promise<DockerHealthResult>;
+  loginRegistry(
+    registry: string,
+    username: string,
+    token: string,
+    onLog?: (line: string) => void,
+  ): Promise<void>;
+  composePull(
+    projectDir: string,
+    composeFile: string,
+    options?: { service?: string; onLog?: (line: string) => void },
+  ): Promise<void>;
   composeUp(
     projectDir: string,
     composeFile: string,
-    options?: { build?: boolean; onLog?: (line: string) => void },
+    options?: { build?: boolean; service?: string; onLog?: (line: string) => void },
   ): Promise<void>;
   waitForContainersHealthy(
     projectDir: string,

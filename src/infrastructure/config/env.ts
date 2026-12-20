@@ -10,6 +10,7 @@ import { SAFE_CONTAINER_NAME_REGEX, SAFE_GIT_REF_REGEX } from '../../domain/vali
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('production'),
+  DEPLOYMENT_MODE: z.enum(['image', 'source']).default('image'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4090),
   HOST: z.string().min(1).default('0.0.0.0'),
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info'),
@@ -29,8 +30,10 @@ const envSchema = z.object({
   WEBAKUS_ENV_FILE: z.string().min(1).default('.env'),
   WEBAKUS_COMPOSE_FILE: z.string().min(1).default('docker-compose.yml'),
 
-  WEBAKUS_REPO_URL: z.string().min(1).default('https://github.com/your-org/webakus.git'),
+  WEBAKUS_REPO_URL: z.string().min(1).default('https://github.com/akalinserhat/webakus.git'),
   GITHUB_TOKEN: z.string().optional().default(''),
+  GHCR_USERNAME: z.string().min(1).default('akalinserhat'),
+  WEBAKUS_DOCKER_NETWORK: z.string().min(1).default('webakus_network'),
   DEFAULT_GIT_REF: z
     .string()
     .regex(SAFE_GIT_REF_REGEX, 'DEFAULT_GIT_REF geçerli bir Git referansı olmalıdır.')
@@ -54,6 +57,7 @@ const envSchema = z.object({
 
 export interface AppConfig {
   nodeEnv: 'development' | 'production' | 'test';
+  deploymentMode: 'image' | 'source';
   port: number;
   host: string;
   logLevel: 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
@@ -69,6 +73,8 @@ export interface AppConfig {
   webakusComposeFile: string;
   webakusRepoUrl: string;
   githubToken: string;
+  ghcrUsername: string;
+  dockerNetwork: string;
   defaultGitRef: string;
   postgres: {
     containerName: string;
@@ -107,6 +113,7 @@ export function loadConfig(envSource: NodeJS.ProcessEnv = process.env): AppConfi
 
   return {
     nodeEnv: data.NODE_ENV,
+    deploymentMode: data.DEPLOYMENT_MODE,
     port: data.PORT,
     host: data.HOST,
     logLevel: data.LOG_LEVEL,
@@ -122,6 +129,8 @@ export function loadConfig(envSource: NodeJS.ProcessEnv = process.env): AppConfi
     webakusComposeFile: data.WEBAKUS_COMPOSE_FILE,
     webakusRepoUrl: data.WEBAKUS_REPO_URL,
     githubToken: data.GITHUB_TOKEN,
+    ghcrUsername: data.GHCR_USERNAME,
+    dockerNetwork: data.WEBAKUS_DOCKER_NETWORK,
     defaultGitRef: data.DEFAULT_GIT_REF,
     postgres: {
       containerName: data.POSTGRES_CONTAINER_NAME,

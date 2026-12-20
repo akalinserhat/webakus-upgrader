@@ -56,8 +56,11 @@ async function main(): Promise<void> {
       console.log(`Webakus ilk kurulumu başlatılıyor (ref: ${ref})...`);
 
       const job = await container.setupUseCase.execute({
+        deploymentMode: container.config.deploymentMode,
         repoUrl: container.config.webakusRepoUrl,
         githubToken: container.config.githubToken,
+        ghcrUsername: container.config.ghcrUsername,
+        dockerNetwork: container.config.dockerNetwork,
         gitRef: ref,
         webakusDir: container.config.webakusDir,
         envFileName: container.config.webakusEnvFile,

@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Webakus.Upgrader İlk Kurulum Scripti (Linux / macOS)
-# Docker kontrolü yapar, interaktif olarak yapılandırmayı toplar, güvenli
-# UPDATER_SECRET üretir, .env dosyasını yazar ve ilk kurulumu başlatır.
+# Webakus.Upgrader Tek Dosya Kurulum Sihirbazı (Linux / macOS)
+# Repo klonlamaz ve sunucuda derleme yapmaz!
+# Hazır GHCR imajını (ghcr.io/akalinserhat/webakus-upgrader) indirir,
+# yapılandırmayı oluşturur ve Webakus ekosisteminin son release sürümlerini
+# internetten otomatik çekip çalışır duruma getirir.
 # ==============================================================================
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-ENV_FILE="${PROJECT_DIR}/.env"
+UPGRADER_IMAGE="${UPGRADER_IMAGE:-ghcr.io/akalinserhat/webakus-upgrader:latest}"
 
 echo "============================================================"
-echo "  Webakus.Upgrader - İlk Kurulum Sihirbazı (Linux / macOS)"
+echo "  Webakus.Upgrader - Otomatik Kurulum Sihirbazı (Linux/macOS)"
 echo "============================================================"
 echo ""
 
@@ -36,19 +36,21 @@ echo "[OK] Docker ve Docker Compose çalışır durumda."
 echo ""
 
 # 2. Kullanıcıdan zorunlu bilgileri al
-read -rp "Webakus GitHub Repo URL [https://github.com/your-org/webakus.git]: " WEBAKUS_REPO_URL
-WEBAKUS_REPO_URL="${WEBAKUS_REPO_URL:-https://github.com/your-org/webakus.git}"
-
-read -rsp "GitHub Personal Access Token (opsiyonel, özel repo için): " GITHUB_TOKEN
-echo ""
-
-DEFAULT_INSTALL_DIR="${PROJECT_DIR}/workspace"
+DEFAULT_INSTALL_DIR="$(pwd)/webakus-stack"
 read -rp "Kurulum Ana Klasörü [${DEFAULT_INSTALL_DIR}]: " HOST_BASE_DOCKER_DIR
 HOST_BASE_DOCKER_DIR="${HOST_BASE_DOCKER_DIR:-${DEFAULT_INSTALL_DIR}}"
 mkdir -p "${HOST_BASE_DOCKER_DIR}"
+HOST_BASE_DOCKER_DIR="$(cd "${HOST_BASE_DOCKER_DIR}" && pwd)"
 
-read -rp "Başlangıç Git Dalı / Etiketi [main]: " DEFAULT_GIT_REF
-DEFAULT_GIT_REF="${DEFAULT_GIT_REF:-main}"
+read -rp "GitHub Kullanıcı Adı [akalinserhat]: " GHCR_USERNAME
+GHCR_USERNAME="${GHCR_USERNAME:-akalinserhat}"
+
+read -rsp "GitHub Personal Access Token (read:packages + repo/contents): " GITHUB_TOKEN
+echo ""
+if [[ -z "${GITHUB_TOKEN}" ]]; then
+  echo "[HATA] Özel release ve GHCR imajlarını indirebilmek için GitHub Token gereklidir." >&2
+  exit 1
+fi
 
 read -rp "PostgreSQL Konteyner Adı [postgres_webakus]: " POSTGRES_CONTAINER_NAME
 POSTGRES_CONTAINER_NAME="${POSTGRES_CONTAINER_NAME:-postgres_webakus}"
@@ -73,7 +75,7 @@ else
   UPDATER_SECRET="$(LC_ALL=C tr -dc 'a-f0-9' </dev/urandom | head -c 64)"
 fi
 
-# Docker socket grup ID'si (Linux'ta non-root konteyner erişimi için)
+# Docker socket grup ID'si
 DOCKER_GID="0"
 if [[ -S /var/run/docker.sock ]]; then
   if stat -c '%g' /var/run/docker.sock >/dev/null 2>&1; then
@@ -83,9 +85,20 @@ if [[ -S /var/run/docker.sock ]]; then
   fi
 fi
 
-# 4. .env dosyasını oluştur
+# 4. GHCR girişi yap
+echo ""
+echo "[ADIM] GitHub Container Registry (ghcr.io) oturumu açılıyor..."
+printf '%s\n' "${GITHUB_TOKEN}" | docker login ghcr.io --username "${GHCR_USERNAME}" --password-stdin
+
+# 5. Upgrader dizini, .env ve docker-compose.yml dosyalarını oluştur
+UPGRADER_DIR="${HOST_BASE_DOCKER_DIR}/upgrader"
+mkdir -p "${UPGRADER_DIR}"
+ENV_FILE="${UPGRADER_DIR}/.env"
+COMPOSE_FILE="${UPGRADER_DIR}/docker-compose.yml"
+
 cat > "${ENV_FILE}" <<EOF
 NODE_ENV=production
+DEPLOYMENT_MODE=image
 PORT=4090
 HOST=0.0.0.0
 LOG_LEVEL=info
@@ -101,10 +114,12 @@ POSTGRES_BACKUP_DIR=/workspace/backups/postgres
 STATE_DIR=/app/data
 WEBAKUS_ENV_FILE=.env
 WEBAKUS_COMPOSE_FILE=docker-compose.yml
+WEBAKUS_DOCKER_NETWORK=webakus_network
 
-WEBAKUS_REPO_URL=${WEBAKUS_REPO_URL}
+WEBAKUS_REPO_URL=https://github.com/akalinserhat/webakus.git
 GITHUB_TOKEN=${GITHUB_TOKEN}
-DEFAULT_GIT_REF=${DEFAULT_GIT_REF}
+GHCR_USERNAME=${GHCR_USERNAME}
+DEFAULT_GIT_REF=main
 
 POSTGRES_CONTAINER_NAME=${POSTGRES_CONTAINER_NAME}
 POSTGRES_HOST=${POSTGRES_CONTAINER_NAME}
@@ -120,22 +135,56 @@ WEBAKUS_HEALTHCHECK_URL=
 EOF
 
 chmod 600 "${ENV_FILE}"
+
+cat > "${COMPOSE_FILE}" <<EOF
+services:
+  webakus-upgrader:
+    image: ${UPGRADER_IMAGE}
+    container_name: webakus_upgrader
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "\${PORT:-4090}:4090"
+    group_add:
+      - "\${DOCKER_GID:-0}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - "\${HOST_BASE_DOCKER_DIR}:\${BASE_DOCKER_DIR:-/workspace}"
+      - upgrader_state:/app/data
+    networks:
+      - webakus_network
+
+volumes:
+  upgrader_state:
+
+networks:
+  webakus_network:
+    name: "\${WEBAKUS_DOCKER_NETWORK:-webakus_network}"
+    driver: bridge
+EOF
+
 echo ""
-echo "[OK] .env dosyası oluşturuldu: ${ENV_FILE}"
+echo "[OK] Yapılandırma hazırlandı: ${UPGRADER_DIR}"
 echo "[BİLGİ] Webakus.AdminUI entegrasyonu için üretilen X-Deploy-Token:"
 echo "        ${UPDATER_SECRET}"
 echo ""
 
-# 5. Webakus.Upgrader konteynerini başlat ve ilk kurulumu çalıştır
-echo "[ADIM] Webakus.Upgrader Docker servisi derleniyor ve başlatılıyor..."
-cd "${PROJECT_DIR}"
-docker compose up -d --build
+# 6. Hazır Upgrader imajını indir ve başlat
+echo "[ADIM] Webakus.Upgrader hazır imajı indiriliyor ve başlatılıyor..."
+cd "${UPGRADER_DIR}"
+docker compose pull
+docker compose up -d
 
 echo ""
-echo "[ADIM] İlk kurulum (CLI setup) akışı canlı olarak çalıştırılıyor..."
-docker compose exec webakus-upgrader node dist/interfaces/cli/index.js setup --ref "${DEFAULT_GIT_REF}"
+echo "[ADIM] Webakus ekosistemi son release sürümleriyle otomatik kuruluyor..."
+docker compose exec webakus-upgrader node dist/interfaces/cli/index.js setup
 
 echo ""
 echo "============================================================"
-echo "  Kurulum tamamlandı! Upgrader API: http://localhost:4090"
+echo "  Kurulum tamamlandı!"
+echo "  - Upgrader API : http://localhost:4090/health"
+echo "  - Webakus UI   : http://localhost:3000"
+echo "  - AdminUI      : http://localhost:3002"
+echo "  - Webakus API  : http://localhost:5005"
 echo "============================================================"

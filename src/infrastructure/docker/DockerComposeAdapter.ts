@@ -43,17 +43,64 @@ export class DockerComposeAdapter implements IDockerService {
     }
   }
 
+  public async loginRegistry(
+    registry: string,
+    username: string,
+    token: string,
+    onLog?: (line: string) => void,
+  ): Promise<void> {
+    if (!token.trim()) {
+      return;
+    }
+    onLog?.(`Konteyner kayıt defterine giriş yapılıyor (${registry})...`);
+    await this.commandRunner.run(
+      'docker',
+      ['login', registry, '--username', username, '--password-stdin'],
+      {
+        stdin: `${token.trim()}\n`,
+        timeoutMs: 30_000,
+      },
+    );
+    onLog?.(`Kayıt defteri girişi başarılı (${registry}).`);
+  }
+
+  public async composePull(
+    projectDir: string,
+    composeFile: string,
+    options?: { service?: string; onLog?: (line: string) => void },
+  ): Promise<void> {
+    const composePath = path.join(projectDir, composeFile);
+    const args = ['compose', '-f', composePath, 'pull'];
+    if (options?.service) {
+      args.push(options.service);
+    }
+
+    options?.onLog?.(
+      `Hazır Docker imajları indiriliyor (${options?.service ?? 'tüm servisler'})...`,
+    );
+    await this.commandRunner.run('docker', args, {
+      cwd: projectDir,
+      onStdoutLine: options?.onLog,
+      onStderrLine: options?.onLog,
+    });
+  }
+
   public async composeUp(
     projectDir: string,
     composeFile: string,
-    options?: { build?: boolean; onLog?: (line: string) => void },
+    options?: { build?: boolean; service?: string; onLog?: (line: string) => void },
   ): Promise<void> {
     const composePath = path.join(projectDir, composeFile);
     const args = ['compose', '-f', composePath, 'up', '-d'];
-    if (options?.build !== false) {
+    if (options?.build === false) {
+      args.push('--no-build');
+    } else {
       args.push('--build');
     }
     args.push('--remove-orphans');
+    if (options?.service) {
+      args.push(options.service);
+    }
 
     options?.onLog?.(`Docker Compose başlatılıyor (${composeFile})...`);
     await this.commandRunner.run('docker', args, {

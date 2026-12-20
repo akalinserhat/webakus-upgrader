@@ -1,39 +1,32 @@
-<#
+﻿<#
 .SYNOPSIS
-    Webakus.Upgrader İlk Kurulum Scripti (Windows PowerShell)
+    Webakus.Upgrader Tek Dosya Kurulum Sihirbazı (Windows PowerShell)
 .DESCRIPTION
-    Docker ve Docker Compose kontrolü yapar, kullanıcıdan gerekli kurulum bilgilerini
-    interaktif olarak alır, kriptografik olarak güvenli UPDATER_SECRET üretir,
-    .env dosyasını oluşturur ve Webakus.Upgrader konteyneri üzerinden ilk kurulumu çalıştırır.
+    Repo klonlamaz ve yerel derleme yapmaz! Hazır GHCR imajını indirir,
+    yapılandırmayı oluşturur ve Webakus ekosisteminin son release sürümlerini
+    internetten otomatik çekip çalışır duruma getirir.
 #>
 
 $ErrorActionPreference = "Stop"
 
-$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$ProjectDir = Resolve-Path (Join-Path $ScriptDir "..")
-$EnvFile = Join-Path $ProjectDir ".env"
+$UpgraderImage = if ($env:UPGRADER_IMAGE) { $env:UPGRADER_IMAGE } else { "ghcr.io/akalinserhat/webakus-upgrader:latest" }
 
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "  Webakus.Upgrader - İlk Kurulum Sihirbazı (Windows)" -ForegroundColor Cyan
+Write-Host "  Webakus.Upgrader - Otomatik Kurulum Sihirbazı (Windows)" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host ""
 
-# 1. Docker ve Docker Compose kontrolü
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     Write-Error "Docker kurulu değil. Lütfen önce Docker Desktop'ı kurun."
     exit 1
 }
 
-try {
-    docker info | Out-Null
-} catch {
+try { docker info | Out-Null } catch {
     Write-Error "Docker Desktop çalışmıyor. Lütfen Docker Desktop'ı başlatıp tekrar deneyin."
     exit 1
 }
 
-try {
-    docker compose version | Out-Null
-} catch {
+try { docker compose version | Out-Null } catch {
     Write-Error "Docker Compose v2 ('docker compose') bulunamadı."
     exit 1
 }
@@ -41,18 +34,7 @@ try {
 Write-Host "[OK] Docker ve Docker Compose çalışır durumda." -ForegroundColor Green
 Write-Host ""
 
-# 2. Kullanıcıdan zorunlu bilgileri al
-$WebakusRepoUrl = Read-Host "Webakus GitHub Repo URL [https://github.com/your-org/webakus.git]"
-if ([string]::IsNullOrWhiteSpace($WebakusRepoUrl)) {
-    $WebakusRepoUrl = "https://github.com/your-org/webakus.git"
-}
-
-$GithubTokenSecure = Read-Host "GitHub Personal Access Token (opsiyonel, özel repo için)" -AsSecureString
-$GithubToken = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
-    [Runtime.InteropServices.Marshal]::SecureStringToBSTR($GithubTokenSecure)
-)
-
-$DefaultInstallDir = Join-Path $ProjectDir "workspace"
+$DefaultInstallDir = Join-Path (Get-Location).Path "webakus-stack"
 $HostBaseDockerDir = Read-Host "Kurulum Ana Klasörü [$DefaultInstallDir]"
 if ([string]::IsNullOrWhiteSpace($HostBaseDockerDir)) {
     $HostBaseDockerDir = $DefaultInstallDir
@@ -60,25 +42,28 @@ if ([string]::IsNullOrWhiteSpace($HostBaseDockerDir)) {
 New-Item -ItemType Directory -Force -Path $HostBaseDockerDir | Out-Null
 $HostBaseDockerDirResolved = (Resolve-Path $HostBaseDockerDir).Path
 
-$DefaultGitRef = Read-Host "Başlangıç Git Dalı / Etiketi [main]"
-if ([string]::IsNullOrWhiteSpace($DefaultGitRef)) {
-    $DefaultGitRef = "main"
+$GhcrUsername = Read-Host "GitHub Kullanıcı Adı [akalinserhat]"
+if ([string]::IsNullOrWhiteSpace($GhcrUsername)) {
+    $GhcrUsername = "akalinserhat"
+}
+
+$GithubTokenSecure = Read-Host "GitHub Personal Access Token (read:packages + repo/contents)" -AsSecureString
+$GithubToken = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
+    [Runtime.InteropServices.Marshal]::SecureStringToBSTR($GithubTokenSecure)
+)
+if ([string]::IsNullOrWhiteSpace($GithubToken)) {
+    Write-Error "Özel release ve GHCR imajlarını indirebilmek için GitHub Token gereklidir."
+    exit 1
 }
 
 $PostgresContainer = Read-Host "PostgreSQL Konteyner Adı [postgres_webakus]"
-if ([string]::IsNullOrWhiteSpace($PostgresContainer)) {
-    $PostgresContainer = "postgres_webakus"
-}
+if ([string]::IsNullOrWhiteSpace($PostgresContainer)) { $PostgresContainer = "postgres_webakus" }
 
 $PostgresDb = Read-Host "PostgreSQL Veritabanı Adı [webakus]"
-if ([string]::IsNullOrWhiteSpace($PostgresDb)) {
-    $PostgresDb = "webakus"
-}
+if ([string]::IsNullOrWhiteSpace($PostgresDb)) { $PostgresDb = "webakus" }
 
 $PostgresUser = Read-Host "PostgreSQL Kullanıcı Adı [webakus]"
-if ([string]::IsNullOrWhiteSpace($PostgresUser)) {
-    $PostgresUser = "webakus"
-}
+if ([string]::IsNullOrWhiteSpace($PostgresUser)) { $PostgresUser = "webakus" }
 
 $PostgresPasswordSecure = Read-Host "PostgreSQL Parolası" -AsSecureString
 $PostgresPassword = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
@@ -89,14 +74,22 @@ if ([string]::IsNullOrWhiteSpace($PostgresPassword)) {
     exit 1
 }
 
-# 3. Kriptografik olarak güvenli UPDATER_SECRET üret (64 hex karakter)
 $Bytes = New-Object byte[] 32
 [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($Bytes)
 $UpdaterSecret = ([System.BitConverter]::ToString($Bytes) -replace "-", "").ToLowerInvariant()
 
-# 4. .env dosyasını oluştur
+Write-Host ""
+Write-Host "[ADIM] GitHub Container Registry (ghcr.io) oturumu açılıyor..." -ForegroundColor Cyan
+$GithubToken | docker login ghcr.io --username $GhcrUsername --password-stdin
+
+$UpgraderDir = Join-Path $HostBaseDockerDirResolved "upgrader"
+New-Item -ItemType Directory -Force -Path $UpgraderDir | Out-Null
+$EnvFile = Join-Path $UpgraderDir ".env"
+$ComposeFile = Join-Path $UpgraderDir "docker-compose.yml"
+
 $EnvContent = @"
 NODE_ENV=production
+DEPLOYMENT_MODE=image
 PORT=4090
 HOST=0.0.0.0
 LOG_LEVEL=info
@@ -112,10 +105,12 @@ POSTGRES_BACKUP_DIR=/workspace/backups/postgres
 STATE_DIR=/app/data
 WEBAKUS_ENV_FILE=.env
 WEBAKUS_COMPOSE_FILE=docker-compose.yml
+WEBAKUS_DOCKER_NETWORK=webakus_network
 
-WEBAKUS_REPO_URL=$WebakusRepoUrl
+WEBAKUS_REPO_URL=https://github.com/akalinserhat/webakus.git
 GITHUB_TOKEN=$GithubToken
-DEFAULT_GIT_REF=$DefaultGitRef
+GHCR_USERNAME=$GhcrUsername
+DEFAULT_GIT_REF=main
 
 POSTGRES_CONTAINER_NAME=$PostgresContainer
 POSTGRES_HOST=$PostgresContainer
@@ -130,28 +125,59 @@ HEALTHCHECK_INTERVAL_MS=5000
 WEBAKUS_HEALTHCHECK_URL=
 "@
 
+$ComposeContent = @"
+services:
+  webakus-upgrader:
+    image: $UpgraderImage
+    container_name: webakus_upgrader
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "`${PORT:-4090}:4090"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - "`${HOST_BASE_DOCKER_DIR}:`${BASE_DOCKER_DIR:-/workspace}"
+      - upgrader_state:/app/data
+    networks:
+      - webakus_network
+
+volumes:
+  upgrader_state:
+
+networks:
+  webakus_network:
+    name: "`${WEBAKUS_DOCKER_NETWORK:-webakus_network}"
+    driver: bridge
+"@
+
 [System.IO.File]::WriteAllText($EnvFile, $EnvContent, (New-Object System.Text.UTF8Encoding($false)))
+[System.IO.File]::WriteAllText($ComposeFile, $ComposeContent, (New-Object System.Text.UTF8Encoding($false)))
 
 Write-Host ""
-Write-Host "[OK] .env dosyası oluşturuldu: $EnvFile" -ForegroundColor Green
+Write-Host "[OK] Yapılandırma hazırlandı: $UpgraderDir" -ForegroundColor Green
 Write-Host "[BİLGİ] Webakus.AdminUI entegrasyonu için üretilen X-Deploy-Token:" -ForegroundColor Yellow
 Write-Host "        $UpdaterSecret" -ForegroundColor Yellow
 Write-Host ""
 
-# 5. Webakus.Upgrader konteynerini başlat ve ilk kurulumu çalıştır
-Push-Location $ProjectDir
+Push-Location $UpgraderDir
 try {
-    Write-Host "[ADIM] Webakus.Upgrader Docker servisi derleniyor ve başlatılıyor..." -ForegroundColor Cyan
-    docker compose up -d --build
+    Write-Host "[ADIM] Webakus.Upgrader hazır imajı indiriliyor ve başlatılıyor..." -ForegroundColor Cyan
+    docker compose pull
+    docker compose up -d
 
     Write-Host ""
-    Write-Host "[ADIM] İlk kurulum (CLI setup) akışı canlı olarak çalıştırılıyor..." -ForegroundColor Cyan
-    docker compose exec webakus-upgrader node dist/interfaces/cli/index.js setup --ref $DefaultGitRef
+    Write-Host "[ADIM] Webakus ekosistemi son release sürümleriyle otomatik kuruluyor..." -ForegroundColor Cyan
+    docker compose exec webakus-upgrader node dist/interfaces/cli/index.js setup
 } finally {
     Pop-Location
 }
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Green
-Write-Host "  Kurulum tamamlandı! Upgrader API: http://localhost:4090" -ForegroundColor Green
+Write-Host "  Kurulum tamamlandı!" -ForegroundColor Green
+Write-Host "  - Upgrader API : http://localhost:4090/health" -ForegroundColor Green
+Write-Host "  - Webakus UI   : http://localhost:3000" -ForegroundColor Green
+Write-Host "  - AdminUI      : http://localhost:3002" -ForegroundColor Green
+Write-Host "  - Webakus API  : http://localhost:5005" -ForegroundColor Green
 Write-Host "============================================================" -ForegroundColor Green

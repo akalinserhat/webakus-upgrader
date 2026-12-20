@@ -58,6 +58,7 @@ export interface CommandOptions {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
+  stdin?: string;
   onStdoutLine?: (line: string) => void;
   onStderrLine?: (line: string) => void;
 }
@@ -90,13 +91,17 @@ export interface PersistedStateData {
   jobs: Record<string, UpgradeJob>;
 }
 
+export type DeploymentMode = 'image' | 'source';
+
 export interface ManagedAppDefinition {
   id: string;
   name: string;
   repo: string;
+  image?: string;
   directory: string;
   versionFile: string;
   releaseTagPrefix: string;
+  envVersionKey?: string;
   composeFile: string;
   composeService?: string;
   requiresDbBackup: boolean;

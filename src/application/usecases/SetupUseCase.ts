@@ -1,7 +1,9 @@
 /**
  * İlk kurulum (SetupUseCase) kullanım senaryosu.
- * CLI veya ilk kurulum scriptleri üzerinden çağrılarak Docker sağlığını kontrol eder,
- * Webakus deposunu klonlar/günceller, .env dosyasını hazırlar ve servisleri ayağa kaldırır.
+ * Varsayılan 'image' (Release) modunda kaynak kod indirmeden veya derleme yapmadan
+ * GitHub Releases üzerinden son sürümleri bulur, docker-compose.yml ve .env dosyalarını
+ * kendisi üretir, hazır GHCR imajlarını çekip tüm Webakus servislerini ayağa kaldırır.
+ * İsteğe bağlı 'source' modunda ise git clone + docker compose build akışını çalıştırır.
  */
 
 import crypto from 'node:crypto';
@@ -13,14 +15,19 @@ import type {
   IEnvFileService,
   IGitService,
   ILogger,
+  IReleaseService,
   IStateStore,
 } from '../../domain/ports.js';
-import type { LogLevel, UpgradeJob } from '../../domain/types.js';
+import type { DeploymentMode, LogLevel, UpgradeJob } from '../../domain/types.js';
 import { assertValidGitRef, assertValidGitRepoUrl } from '../../domain/validation.js';
+import { ensureWebakusImageComposeFile } from '../../infrastructure/docker/WebakusComposeGenerator.js';
 
 export interface SetupInput {
+  deploymentMode: DeploymentMode;
   repoUrl: string;
   githubToken?: string;
+  ghcrUsername?: string;
+  dockerNetwork?: string;
   gitRef: string;
   webakusDir: string;
   envFileName: string;
@@ -42,23 +49,22 @@ export class SetupUseCase {
     private readonly gitService: IGitService,
     private readonly envFileService: IEnvFileService,
     private readonly dockerService: IDockerService,
+    private readonly releaseService: IReleaseService,
     private readonly lockManager: UpgraderLockManager,
     private readonly stateStore: IStateStore,
     private readonly logger: ILogger,
   ) {}
 
   public async execute(input: SetupInput): Promise<UpgradeJob> {
-    const repoUrl = assertValidGitRepoUrl(input.repoUrl);
+    const isImageMode = input.deploymentMode === 'image';
+    const repoUrl = isImageMode ? input.repoUrl : assertValidGitRepoUrl(input.repoUrl);
     const gitRef = assertValidGitRef(input.gitRef);
     const jobId = `setup_${crypto.randomUUID()}`;
     const now = new Date().toISOString();
 
-    const stepNames = [
-      'DockerHealthCheck',
-      'GitCloneOrSync',
-      'EnvBootstrap',
-      'DockerComposeUp',
-    ] as const;
+    const stepNames = isImageMode
+      ? (['DockerHealthCheck', 'DiscoverReleases', 'ComposeAndEnvBootstrap', 'DockerPullAndUp'] as const)
+      : (['DockerHealthCheck', 'GitCloneOrSync', 'EnvBootstrap', 'DockerComposeUp'] as const);
 
     await this.lockManager.acquire(jobId, stepNames[0]);
 
@@ -66,7 +72,7 @@ export class SetupUseCase {
       jobId,
       type: 'SETUP',
       status: 'RUNNING',
-      targetTag: gitRef,
+      targetTag: isImageMode ? 'latest-release' : gitRef,
       currentStep: stepNames[0],
       steps: stepNames.map((name) => ({ name, status: 'PENDING' })),
       logs: [],
@@ -75,7 +81,7 @@ export class SetupUseCase {
     };
 
     await this.stateStore.saveJob(job);
-    const jobLogger = this.logger.child({ jobId, useCase: 'SetupUseCase' });
+    const jobLogger = this.logger.child({ jobId, useCase: 'SetupUseCase', mode: input.deploymentMode });
 
     const log = async (level: LogLevel, message: string): Promise<void> => {
       jobLogger[level](message);
@@ -117,6 +123,12 @@ export class SetupUseCase {
       }
     };
 
+    const resolvedVersions: Record<string, string> = {
+      UI_VERSION: '1.0.0',
+      ADMINUI_VERSION: '1.0.0',
+      API_VERSION: '1.0.0',
+    };
+
     try {
       await runStep(0, async () => {
         await log('info', 'Docker ve Docker Compose sağlık kontrolü yapılıyor...');
@@ -133,61 +145,139 @@ export class SetupUseCase {
         );
       });
 
-      await runStep(1, async () => {
-        const isRepo = await this.gitService.isRepository(input.webakusDir);
-        if (!isRepo) {
-          await this.gitService.cloneRepository(
-            repoUrl,
+      if (isImageMode) {
+        await runStep(1, async () => {
+          await log('info', 'GitHub Releases üzerinden en güncel uygulama sürümleri sorgulanıyor...');
+          const releases = await this.releaseService.checkAllReleases();
+          for (const rel of releases) {
+            if (!rel.latestVersion) continue;
+            if (rel.appId === 'webakus-ui') resolvedVersions.UI_VERSION = rel.latestVersion;
+            if (rel.appId === 'webakus-adminui') resolvedVersions.ADMINUI_VERSION = rel.latestVersion;
+            if (rel.appId === 'webakus-api') resolvedVersions.API_VERSION = rel.latestVersion;
+            await log('info', `${rel.name}: hedef release sürümü v${rel.latestVersion}`);
+          }
+        });
+
+        await runStep(2, async () => {
+          const composePath = await ensureWebakusImageComposeFile({
+            targetDir: input.webakusDir,
+            composeFileName: input.composeFileName,
+            dockerNetwork: input.dockerNetwork ?? 'webakus_network',
+          });
+          await log('info', `Webakus docker-compose.yml oluşturuldu: ${composePath}`);
+
+          const envPath = path.join(input.webakusDir, input.envFileName);
+          const jwtSecret = crypto.randomBytes(32).toString('hex');
+          await this.envFileService.ensureEnvFileExists(envPath, {
+            UI_VERSION: resolvedVersions.UI_VERSION ?? '1.0.0',
+            ADMINUI_VERSION: resolvedVersions.ADMINUI_VERSION ?? '1.0.0',
+            API_VERSION: resolvedVersions.API_VERSION ?? '1.0.0',
+            JWT_SECRET_KEY: jwtSecret,
+            POSTGRES_HOST: input.postgres.host,
+            POSTGRES_PORT: String(input.postgres.port),
+            POSTGRES_DB: input.postgres.database,
+            POSTGRES_USER: input.postgres.user,
+            POSTGRES_PASSWORD: input.postgres.password,
+            WEBAKUS_DOCKER_NETWORK: input.dockerNetwork ?? 'webakus_network',
+          });
+          await this.envFileService.upsertValueAtomic(envPath, 'UI_VERSION', resolvedVersions.UI_VERSION ?? '1.0.0');
+          await this.envFileService.upsertValueAtomic(envPath, 'ADMINUI_VERSION', resolvedVersions.ADMINUI_VERSION ?? '1.0.0');
+          await this.envFileService.upsertValueAtomic(envPath, 'API_VERSION', resolvedVersions.API_VERSION ?? '1.0.0');
+          await log('info', `Webakus .env yapılandırması hazırlandı: ${envPath}`);
+        });
+
+        await runStep(3, async () => {
+          if (input.githubToken) {
+            await this.dockerService.loginRegistry(
+              'ghcr.io',
+              input.ghcrUsername ?? 'akalinserhat',
+              input.githubToken,
+              (msg) => {
+                void log('info', msg);
+              },
+            );
+          }
+
+          await this.dockerService.composePull(input.webakusDir, input.composeFileName, {
+            onLog: (msg) => {
+              void log('info', msg);
+            },
+          });
+
+          await this.dockerService.composeUp(input.webakusDir, input.composeFileName, {
+            build: false,
+            onLog: (msg) => {
+              void log('info', msg);
+            },
+          });
+
+          await this.dockerService.waitForContainersHealthy(
             input.webakusDir,
-            gitRef,
-            input.githubToken,
+            input.composeFileName,
+            input.healthcheckTimeoutMs,
+            input.healthcheckIntervalMs,
             (msg) => {
               void log('info', msg);
             },
           );
-        } else {
-          await log('info', 'Mevcut Webakus deposu bulundu; güncel etiketler çekiliyor...');
-          await this.gitService.fetchTags(input.webakusDir, (msg) => {
-            void log('info', msg);
-          });
-          await this.gitService.checkoutRef(input.webakusDir, gitRef, (msg) => {
-            void log('info', msg);
-          });
-        }
-      });
-
-      await runStep(2, async () => {
-        const envPath = path.join(input.webakusDir, input.envFileName);
-        await log('info', `Webakus ortam dosyası hazırlanıyor: ${envPath}`);
-        await this.envFileService.ensureEnvFileExists(envPath, {
-          APP_VERSION: gitRef,
-          POSTGRES_HOST: input.postgres.host,
-          POSTGRES_PORT: String(input.postgres.port),
-          POSTGRES_DB: input.postgres.database,
-          POSTGRES_USER: input.postgres.user,
-          POSTGRES_PASSWORD: input.postgres.password,
         });
-        await this.envFileService.upsertValueAtomic(envPath, 'APP_VERSION', gitRef);
-        await log('info', 'Webakus .env yapılandırması doğrulandı.');
-      });
-
-      await runStep(3, async () => {
-        await this.dockerService.composeUp(input.webakusDir, input.composeFileName, {
-          build: true,
-          onLog: (msg) => {
-            void log('info', msg);
-          },
+      } else {
+        await runStep(1, async () => {
+          const isRepo = await this.gitService.isRepository(input.webakusDir);
+          if (!isRepo) {
+            await this.gitService.cloneRepository(
+              repoUrl,
+              input.webakusDir,
+              gitRef,
+              input.githubToken,
+              (msg) => {
+                void log('info', msg);
+              },
+            );
+          } else {
+            await log('info', 'Mevcut Webakus deposu bulundu; güncel etiketler çekiliyor...');
+            await this.gitService.fetchTags(input.webakusDir, (msg) => {
+              void log('info', msg);
+            });
+            await this.gitService.checkoutRef(input.webakusDir, gitRef, (msg) => {
+              void log('info', msg);
+            });
+          }
         });
-        await this.dockerService.waitForContainersHealthy(
-          input.webakusDir,
-          input.composeFileName,
-          input.healthcheckTimeoutMs,
-          input.healthcheckIntervalMs,
-          (msg) => {
-            void log('info', msg);
-          },
-        );
-      });
+
+        await runStep(2, async () => {
+          const envPath = path.join(input.webakusDir, input.envFileName);
+          await log('info', `Webakus ortam dosyası hazırlanıyor: ${envPath}`);
+          await this.envFileService.ensureEnvFileExists(envPath, {
+            APP_VERSION: gitRef,
+            POSTGRES_HOST: input.postgres.host,
+            POSTGRES_PORT: String(input.postgres.port),
+            POSTGRES_DB: input.postgres.database,
+            POSTGRES_USER: input.postgres.user,
+            POSTGRES_PASSWORD: input.postgres.password,
+          });
+          await this.envFileService.upsertValueAtomic(envPath, 'APP_VERSION', gitRef);
+          await log('info', 'Webakus .env yapılandırması doğrulandı.');
+        });
+
+        await runStep(3, async () => {
+          await this.dockerService.composeUp(input.webakusDir, input.composeFileName, {
+            build: true,
+            onLog: (msg) => {
+              void log('info', msg);
+            },
+          });
+          await this.dockerService.waitForContainersHealthy(
+            input.webakusDir,
+            input.composeFileName,
+            input.healthcheckTimeoutMs,
+            input.healthcheckIntervalMs,
+            (msg) => {
+              void log('info', msg);
+            },
+          );
+        });
+      }
 
       job.status = 'SUCCEEDED';
       job.currentStep = undefined;

@@ -86,16 +86,31 @@ export async function createContainer(options?: {
     backupDir: config.postgresBackupDir,
   });
 
-  const pipelineSteps = [
-    new BackupStep(backupService),
-    new GitCheckoutStep(gitService),
-    new EnvUpdateStep(envFileService),
-    new DockerDeployStep(dockerService, {
-      healthcheckTimeoutMs: config.healthcheckTimeoutMs,
-      healthcheckIntervalMs: config.healthcheckIntervalMs,
-      healthcheckUrl: config.webakusHealthcheckUrl,
-    }),
-  ];
+  const pipelineSteps =
+    config.deploymentMode === 'image'
+      ? [
+          new BackupStep(backupService),
+          new EnvUpdateStep(envFileService),
+          new DockerDeployStep(dockerService, {
+            deploymentMode: 'image',
+            githubToken: config.githubToken,
+            ghcrUsername: config.ghcrUsername,
+            healthcheckTimeoutMs: config.healthcheckTimeoutMs,
+            healthcheckIntervalMs: config.healthcheckIntervalMs,
+            healthcheckUrl: config.webakusHealthcheckUrl,
+          }),
+        ]
+      : [
+          new BackupStep(backupService),
+          new GitCheckoutStep(gitService),
+          new EnvUpdateStep(envFileService),
+          new DockerDeployStep(dockerService, {
+            deploymentMode: 'source',
+            healthcheckTimeoutMs: config.healthcheckTimeoutMs,
+            healthcheckIntervalMs: config.healthcheckIntervalMs,
+            healthcheckUrl: config.webakusHealthcheckUrl,
+          }),
+        ];
 
   const rollbackUseCase = new RollbackUseCase(
     gitService,
@@ -103,6 +118,7 @@ export async function createContainer(options?: {
     dockerService,
     logger,
     {
+      deploymentMode: config.deploymentMode,
       healthcheckTimeoutMs: config.healthcheckTimeoutMs,
       healthcheckIntervalMs: config.healthcheckIntervalMs,
     },
@@ -125,6 +141,7 @@ export async function createContainer(options?: {
     gitService,
     envFileService,
     dockerService,
+    releaseService,
     lockManager,
     stateStore,
     logger,

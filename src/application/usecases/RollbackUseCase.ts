@@ -9,6 +9,7 @@ import type { IDockerService, IEnvFileService, IGitService, ILogger } from '../.
 import type { UpgradeContext } from '../pipeline/IUpgradeStep.js';
 
 export interface RollbackOptions {
+  deploymentMode?: 'image' | 'source';
   healthcheckTimeoutMs: number;
   healthcheckIntervalMs: number;
 }
@@ -67,7 +68,7 @@ export class RollbackUseCase {
       try {
         await context.log('warn', 'Önceki sürüm için Docker konteynerleri yeniden ayağa kaldırılıyor...');
         await this.dockerService.composeUp(context.webakusDir, context.composeFile, {
-          build: true,
+          build: this.options.deploymentMode !== 'image',
           onLog: (line) => {
             void context.log('info', line);
           },

@@ -28,8 +28,13 @@ export class ChildProcessRunner implements ICommandRunner {
         env: options.env ? { ...process.env, ...options.env } : process.env,
         shell: false,
         windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: ['pipe', 'pipe', 'pipe'],
       });
+
+      if (options.stdin !== undefined) {
+        child.stdin.write(options.stdin);
+      }
+      child.stdin.end();
 
       let stdout = '';
       let stderr = '';
