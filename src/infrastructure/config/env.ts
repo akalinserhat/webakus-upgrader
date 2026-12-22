@@ -26,6 +26,7 @@ const envSchema = z.object({
   WEBAKUS_DIR: z.string().optional(),
   POSTGRES_BACKUP_DIR: z.string().optional(),
   STATE_DIR: z.string().min(1).default(path.resolve(process.cwd(), 'data')),
+  RUNTIME_MODULES_DIR: z.string().optional(),
   APPS_CONFIG_PATH: z.string().min(1).default(path.resolve(process.cwd(), 'apps.json')),
   WEBAKUS_ENV_FILE: z.string().min(1).default('.env'),
   WEBAKUS_COMPOSE_FILE: z.string().min(1).default('docker-compose.yml'),
@@ -71,6 +72,7 @@ export interface AppConfig {
   webakusDir: string;
   postgresBackupDir: string;
   stateDir: string;
+  runtimeModulesDir: string;
   appsConfigPath: string;
   webakusEnvFile: string;
   webakusComposeFile: string;
@@ -131,6 +133,9 @@ export function loadConfig(envSource: NodeJS.ProcessEnv = process.env): AppConfi
     webakusDir,
     postgresBackupDir,
     stateDir,
+    runtimeModulesDir: data.RUNTIME_MODULES_DIR
+      ? path.resolve(data.RUNTIME_MODULES_DIR)
+      : path.join(webakusDir, 'runtime-modules'),
     appsConfigPath: path.resolve(data.APPS_CONFIG_PATH),
     webakusEnvFile: data.WEBAKUS_ENV_FILE,
     webakusComposeFile: data.WEBAKUS_COMPOSE_FILE,

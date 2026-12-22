@@ -41,6 +41,7 @@ export function createHttpApp(container: AppContainer): Express {
     container.stateStore,
     container.dockerService,
     container.releaseService,
+    container.upgradeModuleUseCase,
   );
 
   // Sağlık kontrolü endpoint'i (Docker healthcheck ve izleme araçları için açık)
@@ -52,6 +53,7 @@ export function createHttpApp(container: AppContainer): Express {
 
   v1Router.post('/upgrades', controller.startUpgrade);
   v1Router.get('/upgrades/:jobId', controller.getUpgradeJob);
+  v1Router.post('/modules/upgrade', controller.upgradeModule);
   v1Router.get('/status', controller.getStatus);
   v1Router.get('/releases', controller.getReleases);
 

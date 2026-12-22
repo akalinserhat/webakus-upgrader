@@ -58,9 +58,23 @@ export async function ensureWebakusImageComposeFile(
   const volumesBlock = includePostgres
     ? `volumes:
   postgres_webakus_data:
+  webakus_ui_runtime_modules:
+    name: webakus_ui_runtime_modules
+    external: true
+  webakus_adminui_runtime_modules:
+    name: webakus_adminui_runtime_modules
+    external: true
 
 `
-    : '';
+    : `volumes:
+  webakus_ui_runtime_modules:
+    name: webakus_ui_runtime_modules
+    external: true
+  webakus_adminui_runtime_modules:
+    name: webakus_adminui_runtime_modules
+    external: true
+
+`;
 
   const content = `# Webakus.Upgrader tarafından otomatik oluşturulmuştur (Release / Image Modu)
 services:
@@ -86,6 +100,8 @@ ${apiDependsOnBlock}    env_file:
       - webakus-api
     ports:
       - "\${UI_PORT:-3000}:80"
+    volumes:
+      - webakus_ui_runtime_modules:/usr/share/nginx/html/runtime-modules
     networks:
       - webakus_network
 
@@ -97,6 +113,8 @@ ${apiDependsOnBlock}    env_file:
       - webakus-api
     ports:
       - "\${ADMINUI_PORT:-3002}:80"
+    volumes:
+      - webakus_adminui_runtime_modules:/usr/share/nginx/html/runtime-modules
     networks:
       - webakus_network
 

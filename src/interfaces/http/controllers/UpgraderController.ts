@@ -4,10 +4,11 @@
  */
 
 import type { NextFunction, Request, Response } from 'express';
+import type { UpgradeModuleUseCase } from '../../../application/usecases/UpgradeModuleUseCase.js';
 import type { UpgradeUseCase } from '../../../application/usecases/UpgradeUseCase.js';
 import { NotFoundError } from '../../../domain/errors.js';
 import type { IDockerService, IReleaseService, IStateStore } from '../../../domain/ports.js';
-import { jobIdParamSchema, startUpgradeBodySchema } from '../schemas.js';
+import { jobIdParamSchema, startUpgradeBodySchema, upgradeModuleBodySchema } from '../schemas.js';
 
 export class UpgraderController {
   constructor(
@@ -15,6 +16,7 @@ export class UpgraderController {
     private readonly stateStore: IStateStore,
     private readonly dockerService: IDockerService,
     private readonly releaseService: IReleaseService,
+    private readonly upgradeModuleUseCase: UpgradeModuleUseCase,
   ) {}
 
   public health = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -92,6 +94,21 @@ export class UpgraderController {
         hasAnyUpdate: releases.some((r) => r.hasUpdate),
         apps: releases,
       });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public upgradeModule = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const payload = upgradeModuleBodySchema.parse(req.body);
+      const job = await this.upgradeModuleUseCase.execute(payload);
+      const statusCode = job.status === 'SUCCEEDED' ? 200 : 500;
+      res.status(statusCode).json(job);
     } catch (error) {
       next(error);
     }

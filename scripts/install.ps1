@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Webakus.Upgrader Tek Dosya Kurulum Sihirbazı (Windows PowerShell)
 .DESCRIPTION
@@ -146,6 +146,7 @@ BASE_DOCKER_DIR=/workspace
 WEBAKUS_DIR=/workspace/webakus
 POSTGRES_BACKUP_DIR=/workspace/backups/postgres
 STATE_DIR=/app/data
+RUNTIME_MODULES_DIR=/runtime-modules
 WEBAKUS_ENV_FILE=.env
 WEBAKUS_COMPOSE_FILE=docker-compose.yml
 WEBAKUS_DOCKER_NETWORK=webakus_network
@@ -185,11 +186,17 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - "`${HOST_BASE_DOCKER_DIR}:`${BASE_DOCKER_DIR:-/workspace}"
       - upgrader_state:/app/data
+      - webakus_ui_runtime_modules:/runtime-modules/ui
+      - webakus_adminui_runtime_modules:/runtime-modules/adminui
     networks:
       - webakus_network
 
 volumes:
   upgrader_state:
+  webakus_ui_runtime_modules:
+    name: webakus_ui_runtime_modules
+  webakus_adminui_runtime_modules:
+    name: webakus_adminui_runtime_modules
 
 networks:
   webakus_network:

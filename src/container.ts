@@ -11,6 +11,7 @@ import { GitCheckoutStep } from './application/pipeline/steps/GitCheckoutStep.js
 import { RollbackUseCase } from './application/usecases/RollbackUseCase.js';
 import { SetupUseCase } from './application/usecases/SetupUseCase.js';
 import { UninstallUseCase } from './application/usecases/UninstallUseCase.js';
+import { UpgradeModuleUseCase } from './application/usecases/UpgradeModuleUseCase.js';
 import { UpgradeUseCase } from './application/usecases/UpgradeUseCase.js';
 import { UpgraderLockManager } from './domain/lock.js';
 import type {
@@ -51,6 +52,7 @@ export interface AppContainer {
   upgradeUseCase: UpgradeUseCase;
   setupUseCase: SetupUseCase;
   uninstallUseCase: UninstallUseCase;
+  upgradeModuleUseCase: UpgradeModuleUseCase;
 }
 
 export async function createContainer(options?: {
@@ -156,6 +158,14 @@ export async function createContainer(options?: {
     logger,
   );
 
+  const upgradeModuleUseCase = new UpgradeModuleUseCase(
+    lockManager,
+    stateStore,
+    logger,
+    config.runtimeModulesDir,
+    config.githubToken,
+  );
+
   return {
     config,
     logger,
@@ -172,5 +182,6 @@ export async function createContainer(options?: {
     upgradeUseCase,
     setupUseCase,
     uninstallUseCase,
+    upgradeModuleUseCase,
   };
 }

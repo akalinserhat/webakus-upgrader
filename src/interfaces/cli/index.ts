@@ -13,6 +13,7 @@ Webakus.Upgrader CLI
 Kullanım:
   webakus-upgrader setup [--ref <branch|tag>]           İlk kurulumu gerçekleştirir
   webakus-upgrader upgrade <tag>                        Belirtilen SemVer sürüm etiketine yükseltir
+  webakus-upgrader upgrade-module <ui|adminui> <id> <ver> <dir>  Tekil modül DLL'ini günceller
   webakus-upgrader uninstall [--purge-data] [--remove-files]  Webakus servislerini kaldırır
   webakus-upgrader status                               Güncel durum ve son iş özetini gösterir
   webakus-upgrader health                               Docker Engine ve Compose sağlığını doğrular
@@ -107,6 +108,38 @@ async function main(): Promise<void> {
       } else {
         console.error(
           `\nYükseltme tamamlanamadı (durum: ${job.status}, jobId: ${job.jobId}): ${job.error ?? ''}`,
+        );
+        process.exit(1);
+      }
+      break;
+    }
+
+    case 'upgrade-module': {
+      const [scope, moduleId, version, sourceOrUrl] = rest;
+      if ((scope !== 'ui' && scope !== 'adminui') || !moduleId || !version || !sourceOrUrl) {
+        console.error(
+          'Kullanım: upgrade-module <ui|adminui> <moduleId> <version> <sourceDir|assetBaseUrl>',
+        );
+        process.exit(1);
+      }
+
+      const isRemoteUrl = /^https?:\/\//i.test(sourceOrUrl);
+      const job = await container.upgradeModuleUseCase.execute({
+        scope,
+        moduleId,
+        version,
+        sourceDir: isRemoteUrl ? undefined : sourceOrUrl,
+        assetBaseUrl: isRemoteUrl ? sourceOrUrl : undefined,
+      });
+
+      if (job.status === 'SUCCEEDED') {
+        console.log(
+          `\nModül DLL güncellendi (${scope}/${moduleId}@${version}, jobId: ${job.jobId}).`,
+        );
+        process.exit(0);
+      } else {
+        console.error(
+          `\nModül DLL güncellenemedi (jobId: ${job.jobId}): ${job.error ?? ''}`,
         );
         process.exit(1);
       }
